@@ -1,0 +1,320 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String            @id @default(cuid())
+  name              String?
+  email             String            @unique
+  password          String?
+  image             String?
+  level             Level             @default(BEGINNER)
+  grammarScore      Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  
+  // Relations
+  progress          Progress[]
+  quizResults       QuizResult[]
+  writingPosts      WritingPost[]
+  savedWords        SavedWord[]
+  accounts          Account[]
+  sessions          Session[]
+  grammarProgresses GrammarProgress[]
+  searchHistories   UserSearchHistory[]
+  
+  // 🏆 CÁC TRƯỜNG GAMIFICATION
+  score             Int               @default(0)       // Tổng điểm
+  currentStreak     Int               @default(0)       // Chuỗi ngày hiện tại
+  longestStreak     Int               @default(0)       // Chuỗi ngày kỷ lục
+  lastActiveAt      DateTime          @default(now())   // Lần hoạt động cuối
+}
+
+enum Level {
+  BEGINNER
+  ELEMENTARY
+  INTERMEDIATE
+  ADVANCED
+  MIX                               // Nâng cấp: Chứa 6 chặng thi tổng hợp
+}
+
+model Lesson {
+  id          String     @id @default(cuid())
+  title       String
+  slug        String     @unique
+  description String
+  content     Json
+  level       Level
+  category    String
+  order       Int
+  duration    Int
+  isPublished Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+  exercises   Exercise[]
+  progress    Progress[]
+}
+
+model VocabularySet {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  description String?
+  level       Level
+  topic       String
+  createdAt   DateTime @default(now())
+  words       Word[]
+}
+
+model Word {
+  id           String        @id @default(cuid())
+  word         String
+  phonetic     String?
+  audioUrl     String?
+  definition   String
+  example      String
+  translation  String
+  imageUrl     String?
+  partOfSpeech String
+  setId        String
+  set          VocabularySet @relation(fields: [setId], references: [id])
+  savedWords   SavedWord[]
+  
+  @@unique([word, setId])  // THÊM DÒNG NÀY
+}
+
+model SavedWord {
+  id        String    @id @default(cuid())
+  userId    String
+  wordId    String
+  mastered  Boolean   @default(false)
+  reviewAt  DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+  word      Word      @relation(fields: [wordId], references: [id])
+
+  @@unique([userId, wordId])
+}
+
+model Article {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  content     String
+  level       Level
+  topic       String
+  wordCount   Int
+  imageUrl    String?
+  source      String?
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  quizzes     Quiz[]
+}
+
+model Quiz {
+  id        String     @id @default(cuid())
+  title     String
+  type      QuizType
+  level     Level
+  articleId String?
+  article   Article?   @relation(fields: [articleId], references: [id])
+  createdAt DateTime   @default(now())
+  questions Question[]
+  results   QuizResult[]
+}
+
+enum QuizType {
+  GRAMMAR
+  VOCABULARY
+  READING
+  MIXED
+}
+
+model Question {
+  id            String  @id @default(cuid())
+  quizId        String
+  quiz          Quiz    @relation(fields: [quizId], references: [id])
+  questionText  String
+  options       Json
+  correctAnswer String
+  explanation   String?
+  order         Int
+
+  @@index([quizId])
+}
+
+model QuizResult {
+  id          String   @id @default(cuid())
+  userId      String
+  quizId      String
+  score       Int
+  totalQ      Int
+  timeTaken   Int
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  quiz        Quiz     @relation(fields: [quizId], references: [id])
+}
+
+model Exercise {
+  id          String       @id @default(cuid())
+  lessonId    String
+  lesson      Lesson       @relation(fields: [lessonId], references: [id])
+  type        ExerciseType
+  question    String
+  options     Json?
+  answer      String
+  explanation String?
+  order       Int
+}
+
+enum ExerciseType {
+  FILL_BLANK
+  MULTIPLE_CHOICE
+  REORDER
+  TRUE_FALSE
+}
+
+model WritingPost {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  title     String
+  content   String
+  prompt    String?
+  wordCount Int
+  level     Level
+  status    WritingStatus @default(DRAFT)
+  feedback  String?
+  score     Int?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+enum WritingStatus {
+  DRAFT
+  SUBMITTED
+  REVIEWED
+}
+
+model Progress {
+  id          String   @id @default(cuid())
+  userId      String
+  lessonId    String
+  completed   Boolean  @default(false)
+  score       Int?
+  timeSpent   Int      @default(0)
+  attempts    Int      @default(1)
+  lastAttempt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  lesson      Lesson   @relation(fields: [lessonId], references: [id])
+
+  @@unique([userId, lessonId])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// =======================================================
+// PHẦN BỔ SUNG MỚI DÀNH CHO TÍNH NĂNG HỌC NGỮ PHÁP
+// =======================================================
+
+model GrammarLesson {
+  id          String            @id @default(cuid())
+  level       Level             
+  title       String
+  description String
+  questions   GrammarQuestion[] 
+  createdAt   DateTime          @default(now())
+  progresses  GrammarProgress[]
+}
+
+model GrammarQuestion {
+  id          String        @id @default(cuid())
+  lessonId    String
+  question    String        
+  options     String[]      
+  correctIdx  Int           
+  explanation String        
+  lesson      GrammarLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade) 
+  
+  @@index([lessonId])
+}
+
+model GrammarProgress {
+  id        String        @id @default(cuid())
+  userId    String
+  lessonId  String
+  score     Int
+  completed Boolean       @default(false)
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson    GrammarLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+}
+
+
+// 1. Bảng chứa TẤT CẢ từ vựng mà AI đã từng dịch (Kho từ vựng chung của App)
+model DictionaryWord {
+  id                 String   @id @default(cuid())
+  word               String   @unique // Đánh unique để không lưu trùng 1 từ 2 lần
+  phonetic           String?
+  translation        String   // Nghĩa tiếng Việt
+  partOfSpeech       String?  // Noun, Verb, Adj...
+  synonyms           String[]    // Lưu mảng từ đồng nghĩa dạng JSON: ["từ 1", "từ 2"]
+  exampleEn          String?  // Ví dụ tiếng Anh
+  exampleVi          String?  // Nghĩa ví dụ
+  searchedCount      Int      @default(1) // Đếm xem từ này được tra bao nhiêu lần toàn hệ thống
+  createdAt          DateTime @default(now())
+
+  userSearches       UserSearchHistory[] // Liên kết xem user nào đã tra từ này
+
+  @@index([word]) // Đánh Index cực kỳ quan trọng: Giúp tìm kiếm từ vựng chớp nhoáng (0.01s)
+}
+
+// 2. Bảng lưu lịch sử (Từ vựng của riêng từng User) dùng để học Flashcard
+model UserSearchHistory {
+  id                 String   @id @default(cuid())
+  userId             String
+  dictionaryWordId   String
+  
+  // Trạng thái Flashcard
+  isMastered         Boolean  @default(false) // Đã thuộc lòng chưa?
+  lastReviewedAt     DateTime @default(now())
+  consecutiveCorrect Int      @default(0)     // Thuật toán Spaced Repetition (Nhớ chuỗi đúng liên tiếp)
+  
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word               DictionaryWord @relation(fields: [dictionaryWordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dictionaryWordId]) // Một user chỉ lưu 1 từ 1 lần
+  @@index([userId])
+}
